@@ -50,6 +50,14 @@ const userSchema = new Schema({
     changeCredentialTime : Date,
     profilePic : String,
     coverPic:[String],
+    freezedAt:Date,
+    freezedBy:{type:mongoose.Schema.Types.ObjectId, ref:"User"},
+    freezedByRole:{
+        type : Number,
+        enum : Object.values(RoleEnum),
+    },
+    restoredBy:{type:mongoose.Schema.Types.ObjectId, ref:"User"},
+    restoredAt:Date,
 },{
     timestamps: true,
     toJSON: {virtuals: true},

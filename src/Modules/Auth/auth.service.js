@@ -12,6 +12,9 @@ import { LogoutTypeEnum, ProviderEnum } from '../../utils/enums/user.enum.js';
 import { emailEvent } from '../../utils/events/email.events.js';
 import { generateOTP } from '../../utils/generateOTP.js';
 import TokenModel from '../../DB/Models/token.model.js'
+import { revokeTokenKey, set } from '../../DB/Models/redis.service.js';
+import { sighnupSchema } from './auth.validation.js';
+
 export const signup = async (req, res) => {
     const {
         userName,
@@ -180,6 +183,25 @@ export const logout = async(req,res) => {
                     },
                 ],
              });
+             status = 201;
+            break;
+        case LogoutTypeEnum.LogoutFromAll:
+            await dbService.updateOne({model:UserModel , filter:{_id:req.user._id} , update:{changeCredentialTime:Date.now()}});
+            status = 200;
+            break;
+        default:
+            status = 400;
+            throw BadRequestException("Invalid flag");
+    }
+    successResponse({res , message:"Logged out successfully" , statusCode:status})
+}
+
+export const logoutWithRedis = async(req,res) => {
+    const {flag} = req.query;
+    let status = 200;
+    switch (flag) {
+        case LogoutTypeEnum.Logout:
+            await set({key:revokeTokenKey({userId:req.user._id , jti:req.decoded.jti}) , value:req.decoded.jti , ttl:req.decoded.exp });
              status = 201;
             break;
         case LogoutTypeEnum.LogoutFromAll:

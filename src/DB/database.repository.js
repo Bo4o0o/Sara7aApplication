@@ -57,11 +57,11 @@ export const findOneAndDelete = async ({model, filter = {}}) => {
     return await model.findOneAndDelete(filter);
 };
 
-export const deleteOne = async ({model, filter = {}}) => {
+export const deleteOne = async ({model, filter = {} , options}) => {
     return await model.deleteOne(filter, options);
 };
 
-export const deleteMany = async ({model, filter = {}}) => {
+export const deleteMany = async ({model, filter = {} , options}) => {
     return await model.deleteMany(filter, options);
 };
 

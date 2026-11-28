@@ -7,6 +7,7 @@ import UserModel from "../../DB/Models/user.model.js"
 import TokenModel from "../../DB/Models/token.model.js"
 import {v4 as uuid} from "uuid";
 import * as dbService from '../../DB/database.repository.js';
+import { get, revokeTokenKey } from "../../DB/Models/redis.service.js";
 export const generateToken = ({payload, secretKey = JWT_SECRET , options = {expiresIn :Number(EXPIRES_IN)}})=>{
     return jwt.sign(payload,secretKey,options)
 }
@@ -58,7 +59,8 @@ export const decodedToken = async ({authorization ,tokenType =  TokenTypeEnum.AC
     if(!Bearer || !token) throw BadRequestException({message:"Invalid token"});
     let signature = await getSignature({signatureLevel: Bearer === "ADMIN" ? SignatureEnum.ADMIN : SignatureEnum.USER ,  });
     const decoded = verifyToken({token , secretKey : tokenType === TokenTypeEnum.ACCESS ? signature.accessSignature : signature.refreshSignature});
-    const isRevoked = await dbService.findOne({model:TokenModel , filter:{jtid:decoded.jti }});
+    // const isRevoked = await dbService.findOne({model:TokenModel , filter:{jtid:decoded.jti }});
+    const isRevoked =  await get({key:revokeTokenKey({userId:decoded.id , jti:decoded.jti})});
     if(isRevoked) throw BadRequestException({message:"Token is revoked , please login again"});
     const user = await findById({model : UserModel , id :decoded.id });
     if(!user) throw NotFoundException({message:"Not Registered Account "});
