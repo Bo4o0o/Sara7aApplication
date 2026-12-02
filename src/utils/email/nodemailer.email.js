@@ -11,7 +11,6 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-
 try {
     const info = await transporter.sendMail({
     from: `"Route Academy" <${USER_EMAIL}>`,
@@ -23,7 +22,6 @@ try {
     bcc,
     attachments,
 });
-console.log("Message sent: %s", info.messageId);
 } catch (err) {
     console.error("Error while sending mail:", err);
 }

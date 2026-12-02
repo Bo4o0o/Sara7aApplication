@@ -26,12 +26,7 @@ export const uploadCoverImages = async (req,res)=>{
 export const freezeAccount = async (req , res) =>{
     const {userId} = req.params;
     const targetUserId = userId || req.user._id;
-     console.log({
-        targetUserId: targetUserId.toString(),
-        loggedUserId: req.user._id.toString(),
-        loggedUserRole: req.user.role,
-        adminRole: RoleEnum.ADMIN
-    });
+
     if(targetUserId.toString() !== req.user._id.toString() && Number(req.user.role) !== RoleEnum.ADMIN){
         throw ForbiddenException({
             message:"You are not authorized to freeze account"
@@ -52,13 +47,11 @@ export const restoreAccount = async (req, res) => {
     const targetUserId = userId || req.user._id;
     const user = await dbService.findById({ model: UserModel, id: targetUserId });
     if (!user || !user.freezedAt) {
-        throw NotFoundException("User not found or account is not frozen");
+        throw NotFoundException({message: "User not found or account is not frozen"});
     }
     if (Number(user.freezedByRole) === RoleEnum.ADMIN) {
         if (Number(req.user.role) !== RoleEnum.ADMIN) {
-            throw ForbiddenException(
-                "This account was frozen by an admin. Only admin can restore it",
-            );
+            throw ForbiddenException({message:"This account was frozen by an admin. Only admin can restore it",});
         }
     } else {
         if (targetUserId.toString() !== req.user._id.toString() && Number(req.user.role) !== RoleEnum.ADMIN){

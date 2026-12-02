@@ -30,7 +30,7 @@ export const signup = async (req, res) => {
         filter: { email }
     });
     if (user) {
-        throw ConflictException("User already exists");
+        throw ConflictException({message: "User already exists"});
     }
     const hashedPassword = await generateHash({
         plainText: password,
@@ -68,18 +68,17 @@ export const signup = async (req, res) => {
     });
 };
 
-
 export const login = async (req, res) => {
     const { email, password } = req.body;
     const user = await dbService.findOneAndUpdate({model: UserModel, filter: { email , confirmEmail: { $exists: true } } , update: { $unset: {changeCredentialTime:true}} });
-    if(!user) throw NotFoundException("User not found");
+    if(!user) throw NotFoundException({message: "User not found"});
     const isMatch = await compareHash({
         plainText: password,
         cipherText: user.password,
-        algorithm: HashEnum.ARGON2
+        algorithm: HashEnum.BCRYPT
     });
     const token = await getNewLoginCredentials(user);
-    if(!isMatch) throw BadRequestException("Invalid credentials");
+    if(!isMatch) throw BadRequestException({message: "Invalid credentials"});
     if(user.phone) user.phone = decrypt(user.phone);
     return successResponse({res, message : "User logged in successfully",statusCode: 200,  data: {token}});
 }
@@ -87,9 +86,9 @@ export const login = async (req, res) => {
 export const confirmEmail = async (req,res) => {
     const {email,otp} = req.body;
     const user = await dbService.findOne({model:UserModel , filter:{email , confirmEmail:{$exists:false} , confirmEmailOtp:{$exists:true}}})
-    if(!user) throw BadRequestException("User not found or already confirmed");
+    if(!user) throw BadRequestException({message : "User not found or already confirmed"});
     const isOtpValid = await compareHash({plainText: otp , cipherText:user.confirmEmailOtp , algorithm:HashEnum.ARGON2});
-    if(!isOtpValid) throw BadRequestException("Invalid OTP");
+    if(!isOtpValid) throw BadRequestException({message : "Invalid OTP"});
     await dbService.updateOne({model:UserModel , filter:{email} , update:{confirmEmail:Date.now() , $unset:{confirmEmailOtp:true}}});
     successResponse({res , message:"Email confirmed successfully" })
 }
@@ -145,7 +144,7 @@ export const forgetPassword = async(req,res) => {
         algorithm: HashEnum.ARGON2
     });
     const user = await dbService.findOneAndUpdate({model:UserModel , filter:{email , provider:ProviderEnum.SYSTEM , confirmEmail:{$exists:true}} , update:{forgetPasswordOtp:hashedOtp}});
-    if(!user) throw BadRequestException("Invalid account");
+    if(!user) throw BadRequestException({message: "Invalid account"});
     emailEvent.emit("forgetPassword", {
         to: email,
         code: otp,
@@ -158,9 +157,9 @@ export const resetPassword = async(req,res) => {
     const {email,otp,newPassword} = req.body;
     const user = await dbService.findOne({model:UserModel ,
          filter:{email , provider:ProviderEnum.SYSTEM , confirmEmail:{$exists:true} , forgetPasswordOtp:{$exists:true}}});
-         if(!user) throw BadRequestException("Invalid account");
+         if(!user) throw BadRequestException({message: "Invalid account"});
     const  isOtpValid = await compareHash({plainText: otp , cipherText:user.forgetPasswordOtp , algorithm:HashEnum.ARGON2});
-            if(!isOtpValid) throw BadRequestException("Invalid OTP");
+            if(!isOtpValid) throw BadRequestException({message: "Invalid OTP"});
             const hashedPassword = await generateHash({
                 plainText: newPassword,
                 algorithm: HashEnum.ARGON2
@@ -191,7 +190,7 @@ export const logout = async(req,res) => {
             break;
         default:
             status = 400;
-            throw BadRequestException("Invalid flag");
+            throw BadRequestException({message: "Invalid flag"});
     }
     successResponse({res , message:"Logged out successfully" , statusCode:status})
 }
@@ -210,7 +209,7 @@ export const logoutWithRedis = async(req,res) => {
             break;
         default:
             status = 400;
-            throw BadRequestException("Invalid flag");
+            throw BadRequestException({message: "Invalid flag"});
     }
     successResponse({res , message:"Logged out successfully" , statusCode:status})
 }
