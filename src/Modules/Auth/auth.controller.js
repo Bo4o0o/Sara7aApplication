@@ -20,6 +20,24 @@ router.post(
   authService.login,
 );
 router.patch(
+  "/confirm-login",
+  validation(authValidation.confirmLoginSchema),
+  authService.confirmLogin,
+);
+router.patch(
+  "/enable-2sv",
+  authentication({ tokenType: TokenTypeEnum.ACCESS }),
+  authoraization({ accessRole: [RoleEnum.ADMIN, RoleEnum.USER] }),
+  authService.enableTwoStepVerification,
+);
+router.patch(
+  "/confirm-enable-2sv",
+  authentication({ tokenType: TokenTypeEnum.ACCESS }),
+  authoraization({ accessRole: [RoleEnum.ADMIN, RoleEnum.USER] }),
+  validation(authValidation.confirmEnableTwoStepVerificationSchema),
+  authService.confirmEnableTwoStepVerification,
+);
+router.patch(
   "/confirm-email",
   validation(authValidation.confirmEmailSchema),
   authService.confirmEmail,

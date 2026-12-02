@@ -25,3 +25,25 @@ emailEvent.on("forgetPassword", async (data) => {
             console.log(err);
         })
         });
+
+emailEvent.on("enableTwoStepVerification", async (data) => {
+    await sendEmail(
+        {
+            to: data.to,
+            subject: emailSubjects.enableTwoStepVerification,
+            html: template(data.code, data.firstName, emailSubjects.enableTwoStepVerification)
+        }).catch((err) => {
+            console.log(err);
+        })
+});
+
+emailEvent.on("loginTwoStepVerification", async (data) => {
+    await sendEmail(
+        {
+            to: data.to,
+            subject: emailSubjects.loginTwoStepVerification,
+            html: template(data.code, data.firstName, emailSubjects.loginTwoStepVerification)
+        }).catch((err) => {
+            console.log(err);
+        })
+});

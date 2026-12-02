@@ -1,6 +1,6 @@
 import * as dbService from '../../DB/database.repository.js';
 import UserModel from "../../DB/Models/user.model.js";
-import { NotFoundException , ConflictException , BadRequestException} from '../../utils/response/error.response.js';
+import { NotFoundException , ConflictException , BadRequestException , ForbiddenException} from '../../utils/response/error.response.js';
 import successResponse from '../../utils/response/success.response.js';
 import { generateHash , compareHash } from '../../utils/security/hash.security.js';
 import  {HashEnum}  from '../../utils/enums/security.enum.js';
@@ -68,19 +68,190 @@ export const signup = async (req, res) => {
     });
 };
 
+const BAN_DURATION_MS = 5 * 60 * 1000;
+const MAX_FAILED_LOGIN_ATTEMPTS = 5;
+
 export const login = async (req, res) => {
     const { email, password } = req.body;
-    const user = await dbService.findOneAndUpdate({model: UserModel, filter: { email , confirmEmail: { $exists: true } } , update: { $unset: {changeCredentialTime:true}} });
-    if(!user) throw NotFoundException({message: "User not found"});
+    const user = await dbService.findOne({
+        model: UserModel,
+        filter: { email, confirmEmail: { $exists: true } }
+    });
+    if (!user) throw NotFoundException({ message: "User not found" });
+
+    if (user.banExpiresAt && user.banExpiresAt > new Date()) {
+        const remainingMs = user.banExpiresAt.getTime() - Date.now();
+        const remainingMinutes = Math.ceil(remainingMs / 60000);
+        throw ForbiddenException({
+            message: `Account temporarily banned. Try again in ${remainingMinutes} minute(s)`
+        });
+    }
+
+    if (user.banExpiresAt && user.banExpiresAt <= new Date()) {
+        await dbService.updateOne({
+            model: UserModel,
+            filter: { _id: user._id },
+            update: { $unset: { banExpiresAt: true }, failedLoginAttempts: 0 }
+        });
+        user.failedLoginAttempts = 0;
+        user.banExpiresAt = undefined;
+    }
+
     const isMatch = await compareHash({
         plainText: password,
         cipherText: user.password,
         algorithm: HashEnum.BCRYPT
     });
+
+    if (!isMatch) {
+        const failedAttempts = (user.failedLoginAttempts || 0) + 1;
+        if (failedAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+            await dbService.updateOne({
+                model: UserModel,
+                filter: { _id: user._id },
+                update: {
+                    failedLoginAttempts: 0,
+                    banExpiresAt: new Date(Date.now() + BAN_DURATION_MS)
+                }
+            });
+            throw ForbiddenException({
+                message: "Account temporarily banned for 5 minutes due to too many failed login attempts"
+            });
+        }
+        await dbService.updateOne({
+            model: UserModel,
+            filter: { _id: user._id },
+            update: { failedLoginAttempts: failedAttempts }
+        });
+        throw BadRequestException({
+            message: `Invalid credentials. ${MAX_FAILED_LOGIN_ATTEMPTS - failedAttempts} attempt(s) remaining`
+        });
+    }
+
+    await dbService.updateOne({
+        model: UserModel,
+        filter: { _id: user._id },
+        update: { failedLoginAttempts: 0, $unset: { banExpiresAt: true } }
+    });
+
+    if (user.twoStepVerification) {
+        const otp = generateOTP();
+        const hashedOtp = await generateHash({
+            plainText: JSON.stringify(otp),
+            algorithm: HashEnum.ARGON2
+        });
+        await dbService.updateOne({
+            model: UserModel,
+            filter: { _id: user._id },
+            update: { loginOtp: hashedOtp }
+        });
+        emailEvent.emit("loginTwoStepVerification", {
+            to: email,
+            code: otp,
+            firstName: user.firstName
+        });
+        return successResponse({
+            res,
+            message: "OTP sent to your email. Please confirm login",
+            statusCode: 200
+        });
+    }
+
     const token = await getNewLoginCredentials(user);
-    if(!isMatch) throw BadRequestException({message: "Invalid credentials"});
-    if(user.phone) user.phone = decrypt(user.phone);
-    return successResponse({res, message : "User logged in successfully",statusCode: 200,  data: {token}});
+    if (user.phone) user.phone = decrypt(user.phone);
+    return successResponse({
+        res,
+        message: "User logged in successfully",
+        statusCode: 200,
+        data: { token }
+    });
+}
+
+export const enableTwoStepVerification = async (req, res) => {
+    const user = req.user;
+    if (user.twoStepVerification) {
+        throw BadRequestException({ message: "Two-step verification is already enabled" });
+    }
+    const otp = generateOTP();
+    const hashedOtp = await generateHash({
+        plainText: JSON.stringify(otp),
+        algorithm: HashEnum.ARGON2
+    });
+    await dbService.updateOne({
+        model: UserModel,
+        filter: { _id: user._id },
+        update: { twoStepVerificationOtp: hashedOtp }
+    });
+    emailEvent.emit("enableTwoStepVerification", {
+        to: user.email,
+        code: otp,
+        firstName: user.firstName
+    });
+    return successResponse({
+        res,
+        message: "OTP sent to your email to enable two-step verification"
+    });
+}
+
+export const confirmEnableTwoStepVerification = async (req, res) => {
+    const { otp } = req.body;
+    const user = await dbService.findOne({
+        model: UserModel,
+        filter: {
+            _id: req.user._id,
+            twoStepVerificationOtp: { $exists: true }
+        }
+    });
+    if (!user) throw BadRequestException({ message: "No pending two-step verification request" });
+    const isOtpValid = await compareHash({
+        plainText: otp,
+        cipherText: user.twoStepVerificationOtp,
+        algorithm: HashEnum.ARGON2
+    });
+    if (!isOtpValid) throw BadRequestException({ message: "Invalid OTP" });
+    await dbService.updateOne({
+        model: UserModel,
+        filter: { _id: user._id },
+        update: {
+            twoStepVerification: true,
+            $unset: { twoStepVerificationOtp: true }
+        }
+    });
+    return successResponse({
+        res,
+        message: "Two-step verification enabled successfully"
+    });
+}
+
+export const confirmLogin = async (req, res) => {
+    const { email, otp } = req.body;
+    const user = await dbService.findOne({
+        model: UserModel,
+        filter: {
+            email,
+            confirmEmail: { $exists: true },
+            twoStepVerification: true,
+            loginOtp: { $exists: true }
+        }
+    });
+    if (!user) throw BadRequestException({ message: "Invalid account or no pending login OTP" });
+    const isOtpValid = await compareHash({
+        plainText: otp,
+        cipherText: user.loginOtp,
+        algorithm: HashEnum.ARGON2
+    });
+    if (!isOtpValid) throw BadRequestException({ message: "Invalid OTP" });
+    await dbService.updateOne({
+        model: UserModel,
+        filter: { _id: user._id },
+        update: { $unset: { loginOtp: true } }
+    });
+    const token = await getNewLoginCredentials(user);
+    return successResponse({
+        res,
+        message: "Login confirmed successfully",
+        data: { token }
+    });
 }
 
 export const confirmEmail = async (req,res) => {

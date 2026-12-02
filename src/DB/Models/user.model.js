@@ -47,6 +47,17 @@ const userSchema = new Schema({
     confirmEmail : Date,
     confirmEmailOtp : String,
     forgetPasswordOtp : String,
+    failedLoginAttempts: {
+        type: Number,
+        default: 0,
+    },
+    banExpiresAt: Date,
+    twoStepVerification: {
+        type: Boolean,
+        default: false,
+    },
+    twoStepVerificationOtp: String,
+    loginOtp: String,
     changeCredentialTime : Date,
     profilePic : String,
     coverPic:[String],

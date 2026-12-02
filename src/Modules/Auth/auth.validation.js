@@ -34,6 +34,19 @@ export const loginSchema = {
     }),
 }
 
+export const confirmEnableTwoStepVerificationSchema = {
+    body : z.strictObject({
+        otp : generalFields.otp
+    }),
+}
+
+export const confirmLoginSchema = {
+    body : z.strictObject({
+        email : generalFields.email,
+        otp : generalFields.otp
+    }),
+}
+
 export const refreshTokenSchema = {
     headers : z.strictObject({
         authorization : generalFields.authorization,
