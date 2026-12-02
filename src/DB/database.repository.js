@@ -17,6 +17,7 @@ export const findById = async ({model, id, select = "", options = {}}) => {
 export const find = async ({model, filter={}, select = "", options = {}}) => {
         const docs =  model.find(filter);
         if(select?.length) docs.select(select);
+        if(options?.populate) docs.populate(options.populate);
         if(options?.sort) docs.sort(options.sort);
         if(options?.limit) docs.limit(options.limit);
         if(options?.skip) docs.skip(options.skip);

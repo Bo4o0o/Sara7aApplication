@@ -1,5 +1,5 @@
 import {Schema, model} from 'mongoose';
-import UserModel from './user.model.js';
+
 const messageSchema = new Schema({
   content: {
     type: String,
@@ -15,16 +15,26 @@ const messageSchema = new Schema({
   isFavorite: {
     type: Boolean,
     default: false
-},
+  },
+  senderId: {
+    type: Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
   receiverId: {
     type: Schema.Types.ObjectId,
     ref: 'User',
     required: true
+  },
+  isIdentityRevealed: {
+    type: Boolean,
+    default: false
   },
 }, {
   timestamps: true
 });
 
 messageSchema.index({ receiverId: 1 });
+messageSchema.index({ senderId: 1 });
 
 export const MessageModel = model('Message', messageSchema);
